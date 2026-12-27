@@ -518,7 +518,10 @@ namespace DriverFit
         {
             if (settings.ByFile)
                 rows = rows.OrderBy(row => row.FileName, StringComparer.CurrentCultureIgnoreCase);
-            return (settings.Reversed ? rows.Reverse() : rows).ToList();
+            if (settings.Reversed)
+                rows = rows.Reverse();
+            // rows with a green label always come first, and both parts keep the order from above
+            return rows.OrderBy(row => row.Label == null).ToList();
         }
 
         /// <summary>Sorts every list by file name or in its usual order. A second click turns the order around.</summary>
