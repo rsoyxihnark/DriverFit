@@ -169,6 +169,61 @@
             </Setter>
         </Style>
 
+        <!-- the title of a column; Tag holds the arrow, whose place stays free when there is none -->
+        <Style x:Key="Header" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"/>
+                            <TextBlock Text="{TemplateBinding Tag}" FontFamily="{StaticResource Glyphs}" FontSize="8" Foreground="{StaticResource Accent}"
+                                       Width="16" Padding="5,1,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Label" Property="Foreground" Value="{StaticResource Text}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- the green label for another version of an installed driver: filled when the folder has the newer one -->
+        <Style x:Key="Pill" TargetType="ContentControl">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Foreground" Value="#0F2A17"/>
+            <Setter Property="Background" Value="#4CC36C"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="#4CC36C" BorderThickness="1" CornerRadius="8.5" Height="17" Padding="7,0,8,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE74A;" FontFamily="{StaticResource Glyphs}" FontSize="8" FontWeight="Bold" Foreground="{TemplateBinding Foreground}"
+                                           Margin="0,1,4,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold" Foreground="{TemplateBinding Foreground}"
+                                           Margin="0,-1,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="pc">
+                    <Setter Property="Foreground" Value="#7BDD96"/>
+                    <Setter Property="Background" Value="#1F4CC36C"/>
+                </Trigger>
+                <Trigger Property="Content" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="Clear" TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource Muted}"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -251,7 +306,19 @@
         <Style x:Key="Tab" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{StaticResource Muted}"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+            <Setter Property="FocusVisualStyle">
+                <Setter.Value>
+                    <Style>
+                        <Setter Property="Control.Template">
+                            <Setter.Value>
+                                <ControlTemplate>
+                                    <Rectangle Stroke="{StaticResource Accent}" StrokeThickness="2" RadiusX="7" RadiusY="7" Margin="-7,0,-7,-5"/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -398,7 +465,11 @@
                 </Grid.ColumnDefinitions>
                 <Image Source="{Binding Icon}" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" Margin="0,0,16,0">
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource Line1}"/>
+                    <DockPanel HorizontalAlignment="Left">
+                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource Pill}" Content="{Binding Label}" Tag="{Binding LabelKind}"
+                                        ToolTip="{Binding LabelHint}" Margin="10,0,0,0"/>
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource Line1}"/>
+                    </DockPanel>
                     <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Line2}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Margin="0,0,16,0">
@@ -547,12 +618,15 @@
                                     <ColumnDefinition Width="18"/>
                                     <ColumnDefinition Width="7*"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="FirstHeader" Grid.Column="1"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <Button x:Name="FirstHeader" Style="{StaticResource Header}" Margin="0,0,10,0"/>
+                                    <Button x:Name="FileHeader" Style="{StaticResource Header}" Content="File"/>
+                                </StackPanel>
                                 <TextBlock x:Name="SecondHeader" Grid.Column="2"/>
                                 <DockPanel Grid.Column="4">
                                     <Button x:Name="CopyButton" DockPanel.Dock="Right" Style="{StaticResource Link}" Content="Copy list"
                                             ToolTip="Copies what is listed here as text"/>
-                                    <TextBlock x:Name="ThirdHeader"/>
+                                    <Button x:Name="ThirdHeader" Style="{StaticResource Header}"/>
                                 </DockPanel>
                             </Grid>
                         </Border>

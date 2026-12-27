@@ -38,8 +38,8 @@ namespace DriverFit
         public readonly Window Window;
 
         private readonly TextBox folderBox, searchBox;
-        private readonly Button chooseButton, checkButton, copyButton, clearButton;
-        private readonly TextBlock headline, subline, firstHeader, secondHeader, thirdHeader, emptyNote, dropPath;
+        private readonly Button chooseButton, checkButton, copyButton, clearButton, firstHeader, fileHeader, thirdHeader;
+        private readonly TextBlock headline, subline, secondHeader, emptyNote, dropPath;
         private readonly Border progressTrack, progressBar, detailCard, dropArea;
         private readonly StackPanel detail, empty, elsewhere;
         private readonly WrapPanel tabPanel;
@@ -79,9 +79,10 @@ namespace DriverFit
             clearButton = Find<Button>("ClearButton");
             headline = Find<TextBlock>("Headline");
             subline = Find<TextBlock>("Subline");
-            firstHeader = Find<TextBlock>("FirstHeader");
+            firstHeader = Find<Button>("FirstHeader");
+            fileHeader = Find<Button>("FileHeader");
             secondHeader = Find<TextBlock>("SecondHeader");
-            thirdHeader = Find<TextBlock>("ThirdHeader");
+            thirdHeader = Find<Button>("ThirdHeader");
             emptyNote = Find<TextBlock>("EmptyNote");
             dropPath = Find<TextBlock>("DropPath");
             progressTrack = Find<Border>("ProgressTrack");
@@ -118,6 +119,9 @@ namespace DriverFit
             checkButton.Click += delegate { CheckOrStop(); };
             copyButton.Click += delegate { Copy(current.Shown); };
             clearButton.Click += delegate { searchBox.Text = ""; searchBox.Focus(); };
+            firstHeader.Click += delegate { SortBy(false); };
+            thirdHeader.Click += delegate { SortBy(false); };
+            fileHeader.Click += delegate { SortBy(true); };
             folderBox.TextChanged += delegate { NameCheckButton(); };
             searchBox.TextChanged += delegate { Search(); };
             list.SelectionChanged += delegate { if (!filling) ShowDetail(list.SelectedItem as Row); };
@@ -333,10 +337,14 @@ namespace DriverFit
             }
 
             int fitting = findings.Files.Count(file => file.Fits.Count > 0);
-            headline.Text = Verdict(findings);
-            subline.Text = string.Format("{0} checked against the {1} devices in this PC. {2}.{3}",
+            int others = findings.Files.Count(file => file.AgainstInstalled == Standing.Newer);
+            headline.Text = Verdict(findings, others > 0);
+            subline.Text = string.Format("{0} checked against the {1} devices in this PC. {2}{3}.{4}",
                 Count(findings.Files.Count, "driver file"), findings.DeviceCount,
-                fitting == 0 ? "None fit" : fitting == 1 ? "1 fits" : fitting + " fit", Skipped(findings));
+                fitting == 0 ? "None fit" : fitting == 1 ? "1 fits" : fitting + " fit",
+                others == 0 ? "" : (fitting == 0 ? ", but " + others : ", and " + others + " of the rest")
+                    + (others == 1 ? " is" : " are") + " newer than the installed copy",
+                Skipped(findings));
 
             // after checking the same folder again, everything stays where it was
             string tabName = again && current != null ? current.Tab.Name : null;
@@ -362,7 +370,7 @@ namespace DriverFit
                 FocusRow();
         }
 
-        private static string Verdict(Findings findings)
+        private static string Verdict(Findings findings, bool newerForOthers)
         {
             int missing = Devices(findings, Standing.NoDriver);
             int newer = Devices(findings, Standing.Newer);
@@ -374,7 +382,7 @@ namespace DriverFit
                                   : newer + " devices could get a newer driver from this folder";
             if (!findings.Fits.Any())
                 return "Nothing in this folder is for this PC";
-            return "Nothing in this folder is newer than what you run";
+            return newerForOthers ? "Nothing newer for the devices connected now" : "Nothing in this folder is newer than what you run";
         }
 
         private static int Devices(Findings findings, Standing standing)
@@ -456,9 +464,10 @@ namespace DriverFit
         {
             current = view;
             view.Button.IsChecked = true;
-            firstHeader.Text = view.Tab.FirstHeader;
+            firstHeader.Content = view.Tab.FirstHeader;
             secondHeader.Text = view.Tab.SecondHeader;
-            thirdHeader.Text = view.Tab.ThirdHeader;
+            thirdHeader.Content = view.Tab.ThirdHeader;
+            MarkOrder();
             foreach (TabView each in tabs.Where(tab => tab.Piece != null))
                 Fade(each.Piece, each == view ? 1 : 0.4, 150);
             ShowRows(rowKey);
@@ -497,12 +506,51 @@ namespace DriverFit
             string[] words = searchBox.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             foreach (TabView view in tabs)
             {
-                view.Shown = words.Length == 0 ? view.Tab.Rows : view.Tab.Rows.Where(row => words.All(
-                    word => row.SearchText.IndexOf(word, StringComparison.CurrentCultureIgnoreCase) >= 0)).ToList();
+                view.Shown = InOrder(view.Tab.Rows.Where(row => words.All(
+                    word => row.SearchText.IndexOf(word, StringComparison.CurrentCultureIgnoreCase) >= 0)));
                 view.Count.Text = view.Shown.Count.ToString(CultureInfo.InvariantCulture);
                 view.Button.IsEnabled = view.Shown.Count > 0 || view == current;
                 AutomationProperties.SetName(view.Button, view.Tab.Name + ", " + view.Shown.Count);
             }
+        }
+
+        private List<Row> InOrder(IEnumerable<Row> rows)
+        {
+            if (settings.ByFile)
+                rows = rows.OrderBy(row => row.FileName, StringComparer.CurrentCultureIgnoreCase);
+            return (settings.Reversed ? rows.Reverse() : rows).ToList();
+        }
+
+        /// <summary>Sorts every list by file name or in its usual order. A second click turns the order around.</summary>
+        private void SortBy(bool file)
+        {
+            settings.Reversed = settings.ByFile == file && !settings.Reversed;
+            settings.ByFile = file;
+            Row selected = list.SelectedItem as Row;
+            Filter();
+            MarkOrder();
+            ShowRows(selected == null ? null : selected.Key);
+            if (current.Shown.Count > 0)
+                list.ScrollIntoView(current.Shown[0]);
+        }
+
+        /// <summary>The titles of the columns tell what the list is sorted by.</summary>
+        private void MarkOrder()
+        {
+            // usually, devices are sorted by their name, and files by the reason why they don't fit
+            bool files = current.Tab.FirstHeader == null;
+            firstHeader.Visibility = files ? Visibility.Collapsed : Visibility.Visible;
+            thirdHeader.IsEnabled = files;
+            MarkHeader(files ? firstHeader : thirdHeader, false, null);
+            MarkHeader(files ? thirdHeader : firstHeader, !settings.ByFile, files ? "Sort by reason" : "Sort by device name");
+            MarkHeader(fileHeader, settings.ByFile, "Sort by file name");
+        }
+
+        private void MarkHeader(Button header, bool active, string hint)
+        {
+            header.Tag = !active ? "" : settings.Reversed ? "\uE70D" : "\uE70E";
+            header.Foreground = Brush(active ? "Text" : "Muted");
+            header.ToolTip = active ? "Turn the order around" : hint;
         }
 
         private void ShowRows(string rowKey)
@@ -611,6 +659,19 @@ namespace DriverFit
                 VerticalAlignment = VerticalAlignment.Top
             };
             title.Children.Add(icon);
+            if (row.Label != null)
+            {
+                ContentControl label = new ContentControl
+                {
+                    Content = row.Label,
+                    Tag = row.LabelKind,
+                    ToolTip = row.LabelHint,
+                    Style = (Style)Window.FindResource("Pill"),
+                    Margin = new Thickness(12, 0, 6, 0)
+                };
+                DockPanel.SetDock(label, Dock.Right);
+                title.Children.Add(label);
+            }
             title.Children.Add(new TextBlock
             {
                 Text = row.Title,
@@ -643,10 +704,7 @@ namespace DriverFit
             else
             {
                 AddText(Rows.Join(best.Running.Version, best.Running.DateText), 14, "Text", 4);
-                string name = best.Against.OriginalName;
-                if (!name.Equals(best.Against.Name, StringComparison.OrdinalIgnoreCase))
-                    name += ", installed as " + best.Against.Name;
-                AddText(name, 12, "Muted", 2);
+                AddText(InstalledName(best.Against), 12, "Muted", 2);
             }
             if (best.Device.Problem != 0)
                 AddProblem(best.Device.Problem);
@@ -797,11 +855,15 @@ namespace DriverFit
 
         private void DescribeFile(DriverFile file)
         {
-            AddText(WhyNot(file), 14, "Text", 12);
-            if (file.Release.Version.Length > 0)
+            AddText(WhyNot(file) + AgainstInstalled(file), 14, "Text", 12);
+            if (file.Refusal != Refusal.Unreadable)
             {
-                AddHeading("Version");
-                AddText(Rows.Join(file.Release.Version, file.Release.DateText), 14, "Text", 4);
+                AddHeading("Installed on this PC");
+                AddText(file.Installed == null ? "No version of it" : Rows.Text(file.Installed.Release), 14, "Text", 4);
+                if (file.Installed != null)
+                    AddText(InstalledName(file.Installed), 12, "Muted", 2);
+                AddHeading("In this folder");
+                AddText(Rows.Text(file.Release), 14, "Text", 4);
             }
             if (file.Provider.Length > 0)
             {
@@ -815,6 +877,31 @@ namespace DriverFit
             }
             AddHeading("Where it is", "Show", "Opens its folder in the Explorer", () => ShowInExplorer(file.Path));
             AddCopyable(file.Path, 13, 4);
+        }
+
+        private static string AgainstInstalled(DriverFile file)
+        {
+            if (file.Installed == null)
+                return "";
+            int version = file.Release.CompareVersion(file.Installed.Release);
+            switch (file.AgainstInstalled)
+            {
+                case Standing.Newer:
+                    return " It is newer than the copy installed on this PC."
+                        + (version < 0 ? " Only its date is newer, its version number is lower." : "");
+                case Standing.Older:
+                    return " This PC has a newer copy installed."
+                        + (version > 0 ? " Only the date here is older, the version number is higher." : "");
+                case Standing.Same:
+                    return " This PC has the same version installed.";
+                default:
+                    return " This PC has a copy installed, but one of the two doesn't say its version.";
+            }
+        }
+
+        private static string InstalledName(InstalledFile file)
+        {
+            return file.OriginalName + (file.OriginalName.Equals(file.Name, StringComparison.OrdinalIgnoreCase) ? "" : ", installed as " + file.Name);
         }
 
         private static string WhyNot(DriverFile file)

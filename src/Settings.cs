@@ -9,8 +9,8 @@ using System.Windows;
 namespace DriverFit
 {
     /// <summary>
-    /// What the program remembers: the last folder, the place of its window, and which subfolders
-    /// to leave out. Kept next to the program, nowhere else.
+    /// What the program remembers: the last folder, the place of its window, the order of the lists,
+    /// and which subfolders to leave out. Kept next to the program, nowhere else.
     /// </summary>
     internal sealed class Settings
     {
@@ -23,6 +23,8 @@ namespace DriverFit
         public List<string> Ignored = AlwaysIgnored.ToList();
         public Rect Window = Rect.Empty;
         public bool Maximized;
+        public bool ByFile;   // the lists are sorted by the name of the driver file
+        public bool Reversed;
 
         public static Settings Load()
         {
@@ -55,6 +57,10 @@ namespace DriverFit
                         if (value.Length > 0)
                             settings.Ignored.Add(value);
                         break;
+                    case "sort":
+                        settings.ByFile = value.StartsWith("file", StringComparison.Ordinal);
+                        settings.Reversed = value.EndsWith("reversed", StringComparison.Ordinal);
+                        break;
                     case "maximized":
                         settings.Maximized = value == "yes";
                         break;
@@ -70,6 +76,7 @@ namespace DriverFit
                 lines.Add("window=" + string.Join(" ", new[] { Window.X, Window.Y, Window.Width, Window.Height }
                     .Select(number => Math.Round(number).ToString(CultureInfo.InvariantCulture))));
             lines.Add("maximized=" + (Maximized ? "yes" : "no"));
+            lines.Add("sort=" + (ByFile ? "file" : "usual") + (Reversed ? " reversed" : ""));
             lines.AddRange(Ignored.DefaultIfEmpty("").Select(name => "ignore=" + name));
 
             // not worth an error message: the program works without it

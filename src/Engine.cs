@@ -51,6 +51,11 @@ namespace DriverFit
                 long.TryParse(pieces[i].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out parts[i]);
         }
 
+        public bool IsKnown
+        {
+            get { return Date.HasValue || Version.Length > 0; }
+        }
+
         public int CompareTo(Release other)
         {
             int byDate = (Date ?? DateTime.MinValue).CompareTo(other.Date ?? DateTime.MinValue);
@@ -79,6 +84,7 @@ namespace DriverFit
         public string Provider = "";
         public string Catalog = "";
         public string ExtensionId = "";
+        public Guid Class;
         public Release Release = new Release(null, "");
         internal Lazy<string> Contents;
 
@@ -140,6 +146,8 @@ namespace DriverFit
         public Refusal Refusal;
         public string RefusalDetail = "";
         public List<Fit> Fits = new List<Fit>();
+        public InstalledFile Installed;   // the newest copy of this driver on the PC, only looked up when nothing fits
+        public Standing? AgainstInstalled; // how this file compares with that copy, null when one has no version
         internal Lazy<string> Contents;
 
         public string Fingerprint
@@ -244,6 +252,7 @@ namespace DriverFit
                     lock (turn)
                         progress(++done, paths.Count);
                 });
+                CompareWithInstalled(files.Where(file => file.Fits.Count == 0 && file.Refusal != Refusal.Unreadable).ToList(), options);
             }
             catch (AggregateException error)
             {
@@ -383,6 +392,7 @@ namespace DriverFit
                     file.Provider = inf.Version("Provider");
                     file.Catalog = inf.Catalog;
                     file.ExtensionId = inf.Version("ExtensionId");
+                    Guid.TryParse(inf.Version("ClassGuid"), out file.Class);
                 }
             }
             catch (IOException)
@@ -390,6 +400,32 @@ namespace DriverFit
                 // then its name and what the device itself reports have to do
             }
             return file;
+        }
+
+        /// <summary>
+        /// A file that fits no connected device can still be another version of a driver that is
+        /// installed here, for example for a phone that is not plugged in.
+        /// </summary>
+        private void CompareWithInstalled(List<DriverFile> files, ParallelOptions options)
+        {
+            if (files.Count == 0)
+                return;
+            List<InstalledFile> added = Directory.EnumerateFiles(windowsInfFolder, "oem*.inf")
+                .Select(Path.GetFileName).Where(IsRenamed)
+                .AsParallel().WithDegreeOfParallelism(options.MaxDegreeOfParallelism).WithCancellation(options.CancellationToken)
+                .Select(name => Installed(name).Value).ToList();
+            Parallel.ForEach(files, options, file =>
+            {
+                IEnumerable<InstalledFile> all = added;
+                if (!IsRenamed(file.Name) && File.Exists(Path.Combine(windowsInfFolder, file.Name)))
+                    all = all.Concat(new[] { Installed(file.Name).Value }); // came with Windows
+                // Two lines of one driver can be installed side by side, such as one for Windows 10 and
+                // one for Windows 11. Those differ in their class, so the same class comes first.
+                file.Installed = all.Where(one => file.IsAddOn ? SameAddOn(one, file) : SameDriver(file, one) && SameMaker(file, one))
+                    .OrderByDescending(one => one.Class == file.Class).ThenByDescending(one => one.Release).FirstOrDefault();
+                if (file.Installed != null && file.Release.IsKnown && file.Installed.Release.IsKnown)
+                    file.AgainstInstalled = Compare(file.Release.CompareTo(file.Installed.Release));
+            });
         }
 
         private static Dictionary<string, List<Device>> IndexById(List<Device> devices)
@@ -554,6 +590,13 @@ namespace DriverFit
             return file.Catalog.Length > 0
                 && file.Catalog.Equals(running.Catalog, StringComparison.OrdinalIgnoreCase)
                 && file.Provider.Equals(running.Provider, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Without a device in common, the same file name alone could be a coincidence.</summary>
+        private static bool SameMaker(DriverFile file, InstalledFile one)
+        {
+            return file.Provider.Trim().Equals(one.Provider.Trim(), StringComparison.OrdinalIgnoreCase)
+                || (file.Catalog.Length > 0 && file.Catalog.Equals(one.Catalog, StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>

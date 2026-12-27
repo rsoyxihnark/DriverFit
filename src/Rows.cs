@@ -18,6 +18,9 @@ namespace DriverFit
         public string SecondNote { get; set; }
         public string Third { get; set; }
         public string ThirdNote { get; set; }
+        public string Label { get; set; }     // the green label, null for none
+        public string LabelKind { get; set; } // which side is newer: "folder" or "pc"
+        public string LabelHint { get; set; }
 
         public Standing Standing;
         public List<Fit> Fits = new List<Fit>(); // the newest copy first
@@ -31,6 +34,11 @@ namespace DriverFit
             get { return Fits.Count == 0 ? null : Fits[0]; }
         }
 
+        public string FileName
+        {
+            get { return File != null ? File.Name : Best.File.Name; }
+        }
+
         /// <summary>The file to show when someone wants to see this row in its folder.</summary>
         public string Path
         {
@@ -40,7 +48,7 @@ namespace DriverFit
         /// <summary>Read out by screen readers, and used by the list to jump to a row when letters are typed.</summary>
         public override string ToString()
         {
-            return Title + ", " + Subtitle + ", " + Rows.Join(Third, ThirdNote);
+            return Title + ", " + Subtitle + ", " + Rows.Join(Third, ThirdNote) + (Label == null ? "" : ", " + Label);
         }
     }
 
@@ -48,7 +56,7 @@ namespace DriverFit
     {
         public string Name;
         public Brush Square;
-        public string FirstHeader;
+        public string FirstHeader; // null when the rows are files, which have no device
         public string SecondHeader;
         public string ThirdHeader;
         public List<Row> Rows;
@@ -73,19 +81,18 @@ namespace DriverFit
                 DeviceTab("Newer than yours", Standing.Newer, devices),
                 DeviceTab("Older than yours", Standing.Older, devices),
                 DeviceTab("Same as yours", Standing.Same, devices),
-                DeviceTab("Different driver", Standing.Other, devices),
                 new Tab
                 {
                     Name = "Not for this PC",
                     Square = Grey,
-                    FirstHeader = "File",
                     SecondHeader = "Made for",
                     ThirdHeader = "Why not",
                     Rows = findings.Files.Where(file => file.Fits.Count == 0)
                         .OrderBy(file => file.Refusal)
                         .ThenBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase)
                         .Select(FileRow).ToList()
-                }
+                },
+                DeviceTab("Different driver", Standing.Other, devices)
             };
             if (tabs[0].Rows.Count == 0)
                 tabs.RemoveAt(0); // rare enough not to take up space otherwise
@@ -182,6 +189,11 @@ namespace DriverFit
             return release.Version.Length == 0 ? "No version" : release.Version;
         }
 
+        public static string Text(Release release)
+        {
+            return Join(VersionText(release), release.DateText);
+        }
+
         private static Row FileRow(DriverFile file)
         {
             Row row = new Row
@@ -220,7 +232,14 @@ namespace DriverFit
                     row.ThirdNote = file.RefusalDetail;
                     break;
             }
-            row.SearchText = string.Join(" ", file.Name, file.Folder, file.Provider, file.FirstModel, row.Third, row.ThirdNote);
+            if (file.AgainstInstalled == Standing.Newer || file.AgainstInstalled == Standing.Older)
+            {
+                bool folder = file.AgainstInstalled == Standing.Newer;
+                row.Label = folder ? "Folder is newer" : "PC is newer";
+                row.LabelKind = folder ? "folder" : "pc";
+                row.LabelHint = "In this folder: " + Text(file.Release) + "\nInstalled on this PC: " + Text(file.Installed.Release);
+            }
+            row.SearchText = string.Join(" ", file.Name, file.Folder, file.Provider, file.FirstModel, row.Third, row.ThirdNote, row.Label);
             return row;
         }
 
@@ -235,6 +254,8 @@ namespace DriverFit
                 if (row.File != null)
                 {
                     text.AppendLine("    " + tab.ThirdHeader + ": " + Join(row.Third, row.ThirdNote));
+                    if (row.Label != null)
+                        text.AppendLine("    " + row.Label + ". " + row.LabelHint.Replace("\n", ". "));
                     text.AppendLine("    " + row.File.Path);
                 }
                 foreach (Fit fit in row.Fits)
