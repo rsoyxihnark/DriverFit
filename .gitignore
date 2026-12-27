@@ -1,0 +1,8 @@
+# made by build.cmd, downloadable under Releases
+DriverFit.exe
+
+# your own folder and window place
+DriverFit.settings.txt
+
+# made by test.cmd
+tests/out/
