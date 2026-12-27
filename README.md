@@ -16,10 +16,18 @@ The coloured strip shows how long each list is. Click a piece of it to open that
 | Newer than yours | The folder has a newer version of the driver you run. |
 | Older than yours | You already run something newer than every copy in the folder. |
 | Same as yours | The folder has the version you run. |
-| Different driver | Another driver, or an add-on, that also fits the device. Being listed here doesn't mean you should install it. |
 | Not for this PC | The file fits none of your connected devices. The list says why. |
+| Different driver | Another driver, or an add-on, that also fits the device. Being listed here doesn't mean you should install it. |
 
 "Newer" follows Windows' own rule: the date counts first, then the version number.
+
+A driver under "Not for this PC" can still be installed, for example for a phone that isn't plugged in. When the installed version is another one, the row has a green label: "Folder is newer" or "PC is newer". No label means that both are the same, or that the driver isn't installed.
+
+## Sorting
+
+Click "File" above the list to sort by the name of the driver file, A to Z. Click it again for Z to A. "Your device" or "Why not" brings back the usual order. The choice counts for all lists and is remembered.
+
+Rows with a green label always come first, in the same order among each other.
 
 ## Keys
 
@@ -52,7 +60,7 @@ Add-ons (extension drivers) are the exception. Windows gives no answer for those
 
 ## Files it writes
 
-Only `DriverFit.settings.txt`, next to the program. It holds the last folder you checked, the place of the window, and the subfolders to ignore.
+Only `DriverFit.settings.txt`, next to the program. It holds the last folder you checked, the place of the window, the order of the lists, and the subfolders to ignore.
 
 ## Building and testing
 
